@@ -164,6 +164,140 @@ def common_region(results, categories=(CAT_PRINCIPAL, CAT_ACEPTABLE)):
             "n": len(selected)}
 
 
+def _overlap_bp(a, b):
+    """Solapamiento (pb) entre los intervalos mapeados de dos secuencias."""
+    ov = min(a["_end"], b["_end"]) - max(a["_start"], b["_start"]) + 1
+    return max(0, ov)
+
+
+def pairwise_overlaps(results):
+    """
+    Matriz NxN de solapamiento por pares (pb compartidos sobre la referencia).
+    La diagonal contiene la longitud de cada secuencia.
+    Devuelve (nombres, matriz) con el orden: longitud descendente.
+    """
+    rows = sorted(results, key=lambda r: -r["Longitud (pb)"])
+    names = [r["Secuencia"] for r in rows]
+    n = len(rows)
+    mat = [[0] * n for _ in range(n)]
+    for i in range(n):
+        for j in range(n):
+            if i == j:
+                mat[i][j] = rows[i]["Longitud (pb)"]
+            else:
+                mat[i][j] = _overlap_bp(rows[i], rows[j])
+    return names, mat
+
+
+def insufficient_pairs(results, min_overlap=200):
+    """
+    Pares de secuencias con solapamiento < min_overlap.
+    Son pares que NO se pueden comparar de forma robusta en el mismo árbol.
+    """
+    pairs = []
+    n = len(results)
+    for i in range(n):
+        for j in range(i + 1, n):
+            ov = _overlap_bp(results[i], results[j])
+            if ov < min_overlap:
+                pairs.append((results[i]["Secuencia"],
+                              results[j]["Secuencia"], ov))
+    return sorted(pairs, key=lambda p: p[2])
+
+
+def maximal_comparable_sets(results, min_overlap=200):
+    """
+    Conjuntos maximales de secuencias donde TODOS los pares se solapan
+    >= min_overlap (cliques maximales del grafo de 'buen solapamiento',
+    Bron–Kerbosch). Cada conjunto es un candidato viable para un árbol.
+    Devuelve lista de listas de nombres, de mayor a menor tamaño.
+    """
+    n = len(results)
+    names = [r["Secuencia"] for r in results]
+    adj = [set() for _ in range(n)]
+    for i in range(n):
+        for j in range(n):
+            if i != j and _overlap_bp(results[i], results[j]) >= min_overlap:
+                adj[i].add(j)
+
+    cliques = []
+
+    def bronk(r, p, x):
+        if not p and not x:
+            cliques.append(r)
+            return
+        for v in list(p):
+            bronk(r | {v}, p & adj[v], x & adj[v])
+            p = p - {v}
+            x = x | {v}
+
+    bronk(set(), set(range(n)), set())
+    sets = [sorted(names[v] for v in c) for c in cliques]
+    sets.sort(key=lambda s: (-len(s), s))
+    # Eliminar duplicados
+    unique = []
+    for s in sets:
+        if s not in unique:
+            unique.append(s)
+    return unique
+
+
+def build_overlap_heatmap(results, min_overlap=200):
+    """
+    Mapa de calor del solapamiento por pares (pb compartidos).
+    Verde intenso = mucho solapamiento; rojo = por debajo del umbral;
+    gris = diagonal (longitud de la secuencia).
+    """
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from matplotlib.colors import Normalize
+    from matplotlib.patches import Rectangle
+
+    names, mat = pairwise_overlaps(results)
+    n = len(names)
+    vmax = max(max(row) for row in mat) or 1
+    norm = Normalize(vmin=0, vmax=vmax)
+
+    side = max(7.5, 0.5 * n + 2.5)
+    fig, ax = plt.subplots(figsize=(side, side * 0.92))
+
+    for i in range(n):
+        for j in range(n):
+            val = mat[i][j]
+            if i == j:
+                face = "#E0E0E0"
+                txt_col = "#616161"
+            elif val < min_overlap:
+                face = "#C62828"
+                txt_col = "white"
+            else:
+                t = norm(val)
+                # Escala de verdes manual
+                face = plt.cm.Greens(0.25 + 0.65 * t)
+                txt_col = "white" if t > 0.55 else "#1B5E20"
+            ax.add_patch(Rectangle((j, i), 1, 1, facecolor=face,
+                                   edgecolor="white", linewidth=1.2))
+            ax.text(j + 0.5, i + 0.5, str(val), ha="center", va="center",
+                    fontsize=6 if n > 12 else 7.5, color=txt_col)
+
+    ax.set_xlim(0, n)
+    ax.set_ylim(n, 0)
+    ax.set_xticks([k + 0.5 for k in range(n)])
+    ax.set_yticks([k + 0.5 for k in range(n)])
+    ax.set_xticklabels(names, rotation=90, fontsize=6.5)
+    ax.set_yticklabels(names, fontsize=6.5)
+    ax.xaxis.set_ticks_position("top")
+    ax.set_title(f"Solapamiento por pares sobre el 16S de referencia (pb)\n"
+                 f"Rojo = menos de {min_overlap} pb compartidos",
+                 fontsize=11, pad=14)
+    for spine in ax.spines.values():
+        spine.set_visible(False)
+    ax.tick_params(length=0)
+    fig.tight_layout()
+    return fig
+
+
 def fetch_reference_fasta(accession, timeout=30):
     """Descarga un registro FASTA desde NCBI (efetch) por número de acceso."""
     import urllib.request

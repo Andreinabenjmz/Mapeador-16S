@@ -32,6 +32,15 @@ Herramienta en Streamlit para decidir qué secuencias de 16S rRNA incluir en un
   regiones V cubiertas y recomendación por secuencia (exportable a CSV).
 - **Figura de cobertura**: mapa gráfico con las regiones V sombreadas y una
   barra por secuencia coloreada según recomendación (exportable a PNG 300 dpi).
+- **Matriz de solapamiento por pares**: mapa de calor con los pb compartidos
+  entre cada par de secuencias sobre la referencia (exportable a PNG). Las
+  celdas en rojo marcan pares por debajo del umbral de solapamiento mínimo
+  (ajustable) que no deberían compararse en el mismo árbol.
+- **Pares con solapamiento insuficiente**: lista explícita de los pares
+  problemáticos.
+- **Conjuntos máximos comparables**: grupos de secuencias donde todos los
+  pares se solapan por encima del umbral; cada conjunto es una composición
+  viable para un árbol (principal o suplementario).
 - **Advertencia** si alguna secuencia tiene < 90 % de identidad contra la
   referencia (posible contaminación o error de lectura).
 

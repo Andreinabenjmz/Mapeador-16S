@@ -15,8 +15,11 @@ from mapper import (
     V_REGIONS,
     analyze_sequences,
     build_coverage_figure,
+    build_overlap_heatmap,
     common_region,
     fetch_reference_fasta,
+    insufficient_pairs,
+    maximal_comparable_sets,
     parse_fasta,
     CAT_PRINCIPAL,
     CAT_ACEPTABLE,
@@ -211,8 +214,72 @@ st.download_button(
     mime="image/png",
 )
 
+# ------------------------------------------------- matriz de solapamiento
+st.header("6. Matriz de solapamiento por pares")
+st.markdown(
+    "En un árbol filogenético, dos secuencias solo se comparan en las "
+    "posiciones que **comparten** sobre la referencia. Esta matriz muestra "
+    "cuántos pb se solapan entre cada par de secuencias."
+)
+min_ov = st.slider(
+    "Solapamiento mínimo aceptable por par (pb)",
+    min_value=0, max_value=600, value=200, step=10,
+    help="Por debajo de este umbral, la comparación entre dos secuencias "
+         "se considera poco robusta para un mismo árbol.",
+)
+
+fig2 = build_overlap_heatmap(results, min_ov)
+st.pyplot(fig2)
+
+buf2 = io.BytesIO()
+fig2.savefig(buf2, format="png", dpi=300, bbox_inches="tight")
+st.download_button(
+    "⬇️ Descargar matriz (PNG, 300 dpi)",
+    data=buf2.getvalue(),
+    file_name="matriz_solapamiento_16S.png",
+    mime="image/png",
+)
+
+# Pares problemáticos
+bad = insufficient_pairs(results, min_ov)
+st.subheader("Pares con solapamiento insuficiente")
+if bad:
+    st.error(
+        f"⚠️ {len(bad)} par(es) de secuencias comparten menos de "
+        f"{min_ov} pb. Estas secuencias **no deberían estar juntas en el "
+        f"mismo árbol** sin declarar la limitación:"
+    )
+    st.dataframe(
+        pd.DataFrame(bad, columns=["Secuencia A", "Secuencia B",
+                                   "Solapamiento (pb)"]),
+        use_container_width=True,
+        hide_index=True,
+    )
+else:
+    st.success(f"Todas las parejas de secuencias comparten ≥ {min_ov} pb. "
+               "Cualquier subconjunto es comparable en un mismo árbol.")
+
+# Conjuntos máximos comparables
+st.subheader("Conjuntos máximos comparables")
+st.markdown(
+    "Grupos de secuencias donde **todos los pares** se solapan al menos "
+    f"{min_ov} pb. Cada conjunto es una composición viable para un árbol "
+    "(principal o suplementario) sin pares problemáticos."
+)
+sets = maximal_comparable_sets(results, min_ov)
+shown = 0
+for s in sets:
+    if shown >= 5:
+        break
+    # Mostrar solo los conjuntos de tamaño relevante
+    if len(s) < max(3, len(sets[0]) - 1):
+        continue
+    with st.expander(f"Conjunto de {len(s)} secuencias", expanded=(shown == 0)):
+        st.write(", ".join(s))
+    shown += 1
+
 # ---------------------------------------------------------------- exportar
-st.header("6. Exportar resultados")
+st.header("7. Exportar resultados")
 csv = df.drop(columns=["_start", "_end"]).to_csv(index=False).encode("utf-8")
 st.download_button(
     "⬇️ Descargar tabla (CSV)",
@@ -246,6 +313,13 @@ regiones variables (V1–V9, numeración de *E. coli*) cubre cada secuencia.
 aproxima la longitud útil del alineamiento tras el trimming. Para el clado
 Harveyi (donde el 16S ya tiene baja resolución) conviene mantenerla
 ≥ 1000 pb.
+
+**Matriz de solapamiento.** Muestra, para cada par de secuencias, cuántos
+pb comparten sobre la referencia. En un árbol filogenético, dos secuencias
+solo se comparan en las posiciones solapadas: un par en rojo (< umbral)
+significa que esas dos secuencias no deberían evaluarse juntas sin declarar
+la limitación. Los **conjuntos máximos comparables** son las composiciones
+de árbol donde ningún par queda en rojo.
 
 **Nota.** Las coordenadas de regiones V están estandarizadas sobre
 *E. coli* K-12. En *Vibrio* el 16S tiene longitud casi idéntica
