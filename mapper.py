@@ -306,59 +306,65 @@ def fetch_reference_fasta(accession, timeout=30):
     return urllib.request.urlopen(url, timeout=timeout).read().decode()
 
 
-def build_coverage_figure(results, ref_len, ref_name="Referencia 16S"):
+
+def build_coverage_figure(results, ref_len, ref_name="Reference 16S"):
     """
-    Figura de cobertura: regiones V sombreadas, barra por secuencia
-    coloreada según recomendación, y la referencia como barra completa.
+    Publication-ready coverage figure in English: shaded V regions,
+    sequences colored by phylogenetic analysis group (Backbone vs. pplacer).
     """
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     from matplotlib.patches import Patch
 
-    colors = {
-        CAT_PRINCIPAL: "#2E7D32",
-        CAT_ACEPTABLE: "#F9A825",
-        CAT_SUPLEMENTARIO: "#EF6C00",
-        CAT_RESECUENCIAR: "#C62828",
+    # Map Spanish internal categories to English publication groups
+    group_map = {
+        CAT_PRINCIPAL: ("Included in ML backbone (≥1,340 bp; V1–V9)", "#2E7D32"),
+        CAT_ACEPTABLE: ("Placed via pplacer (partial sequences)", "#EF6C00"),
+        CAT_SUPLEMENTARIO: ("Placed via pplacer (partial sequences)", "#EF6C00"),
+        CAT_RESECUENCIAR: ("Placed via pplacer (partial sequences)", "#EF6C00"),
     }
 
-    # Ordenar: referencia abajo, luego secuencias de mayor a menor longitud
     rows = sorted(results, key=lambda r: -r["Longitud (pb)"])
     n = len(rows)
     fig_h = max(4.5, 0.42 * (n + 1) + 2.2)
     fig, ax = plt.subplots(figsize=(11, fig_h))
 
-    # Sombrear regiones variables (etiquetas arriba; el eje Y se invierte)
+    # Shaded hypervariable regions (V1–V9)
     for vname, (vs, ve) in V_REGIONS.items():
         ax.axvspan(vs, ve, color="#9E9E9E", alpha=0.18, zorder=0)
         ax.text((vs + ve) / 2, -0.95, vname, ha="center", va="bottom",
-                fontsize=8, color="#424242")
+                fontsize=8.5, fontweight="bold", color="#424242")
 
-    # Barra de la referencia (fila 0)
+    # Reference sequence bar (row 0)
     ax.barh(0, ref_len, left=1, height=0.62, color="#1565C0", zorder=2)
-    ax.text(ref_len + 12, 0, ref_name, va="center", fontsize=8,
-            color="#1565C0")
+    ax.text(ref_len + 12, 0, f"{ref_name} (reference)", va="center",
+            fontsize=8, color="#1565C0", fontweight="bold")
 
-    # Barras de secuencias
-    yticks, ylabels = [0], [f"{ref_name} ({ref_len} pb)"]
+    # Isolate bars
+    yticks, ylabels = [0], [f"{ref_name} ({ref_len} bp)"]
     for i, r in enumerate(rows, start=1):
+        _, color = group_map[r["Recomendación"]]
         ax.barh(i, r["_end"] - r["_start"] + 1, left=r["_start"],
-                height=0.62, color=colors[r["Recomendación"]], zorder=2)
+                height=0.62, color=color, zorder=2)
         yticks.append(i)
-        ylabels.append(f"{r['Secuencia']} ({r['Longitud (pb)']} pb)")
+        ylabels.append(f"{r['Secuencia']} ({r['Longitud (pb)']} bp)")
 
     ax.set_yticks(yticks)
-    ax.set_yticklabels(ylabels, fontsize=7.5)
-    ax.set_xlim(0, max(ref_len, 1550) * 1.08)
-    # Eje Y invertido vía set_ylim: referencia arriba, etiquetas V en el tope
+    ax.set_yticklabels(ylabels, fontsize=8)
+    ax.set_xlim(0, max(ref_len, 1550) * 1.12)
     ax.set_ylim(n + 1.2, -1.4)
-    ax.set_xlabel("Posición en el gen 16S rRNA (numeración de referencia)")
-    ax.set_title("Cobertura de las secuencias sobre el 16S rRNA de referencia")
+    ax.set_xlabel("Position along the 16S rRNA gene (bp)", fontsize=10)
+    ax.set_title("16S rRNA sequence coverage across hypervariable regions (V1–V9)",
+                 fontsize=11, pad=12)
     ax.grid(axis="x", linestyle=":", alpha=0.4)
 
-    legend = [Patch(facecolor=c, label=lbl) for lbl, c in colors.items()]
-    ax.legend(handles=legend, loc="lower right", fontsize=8,
-              framealpha=0.95, title="Recomendación", title_fontsize=8)
+    legend = [
+        Patch(facecolor="#1565C0", label="Reference 16S rRNA sequence"),
+        Patch(facecolor="#2E7D32", label="ML backbone tree (nearly full-length, V1–V9)"),
+        Patch(facecolor="#EF6C00", label="Phylogenetic placement via pplacer (partial)"),
+    ]
+    ax.legend(handles=legend, loc="lower right", fontsize=8.5,
+              framealpha=0.95, title="Phylogenetic dataset", title_fontsize=8.5)
     fig.tight_layout()
     return fig
