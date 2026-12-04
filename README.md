@@ -67,7 +67,9 @@ Development Note: This application was conceptualized and designed by Andreina B
 
 👩‍🔬 Author
 Andreina Bendayan
-[Optional: Add your university/institution or email]
+Laboratorio de Bionanotecnología
+Centro de Ingeniería de Materiales y Nanotecnología (CIMN)
+Instituto Venezolano de Investigaciones Científicas (IVIC)
 
 📜 License
 This project is licensed under the MIT License - see the LICENSE file for details.
