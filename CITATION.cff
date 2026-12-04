@@ -3,10 +3,10 @@ message: "If you use this software, please cite it as below."
 authors:
   - family-names: "Bendayan"
     given-names: "Andreina"
-    orcid: "https://orcid.org/0000-0000-0000-0000" # Opcional: si tienes un ORCID, ponlo aquí y borra esta línea si no.
+    orcid: https://orcid.org/0009-0006-7822-5316
 title: "Mapeador-16S: 16S rRNA Coverage Mapper"
 version: 1.0.0
-date-released: 2024-05-20 # Puedes poner la fecha de hoy
+date-released: 2026-12-04
 url: "https://github.com/Andreinabenjmz/Mapeador-16S"
 repository-code: "https://github.com/Andreinabenjmz/Mapeador-16S"
 abstract: "A Streamlit web application to evaluate 16S rRNA sequence coverage and assist in phylogenetic dataset curation."
